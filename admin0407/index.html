@@ -79,7 +79,6 @@
       <h1>Text to <span>URL</span> 관리자</h1>
     </div>
     <div style="display:flex;gap:14px;align-items:center">
-      <a href="/">← 사이트로</a>
       <a href="#" id="logoutBtn" style="display:none" onclick="logout();return false">로그아웃</a>
     </div>
   </div>
@@ -218,7 +217,8 @@
       pre.textContent = it.preview.replace(/\s+/g, " ");
       const info = document.createElement("div");
       info.className = "info";
-      info.textContent = `📅 ${new Date(it.created_at).toLocaleString("ko-KR")} · 👁 ${it.views.toLocaleString()}회 · ${it.length.toLocaleString()}자`;
+      info.textContent = `📅 ${new Date(it.created_at).toLocaleString("ko-KR")} · 👁 ${it.views.toLocaleString()}회 · ${it.length.toLocaleString()}자`
+        + (it.expires_at ? ` · ⏰ ${new Date(it.expires_at).toLocaleString("ko-KR")} 만료` : " · 만료 없음");
       body.append(a, pre, info);
 
       const acts = document.createElement("div");
