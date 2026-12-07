@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>관리자 · Text to URL</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #fff; --text: #1d2433; --sub: #6b7385;
+    --main: #4f5bd5; --main-d: #3c47b8; --line: #e3e7f0; --err: #d64545; --err-d: #b83636;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    padding: 28px 14px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  h1 span { color: var(--main); }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 18px; gap: 10px; flex-wrap: wrap; }
+  .top a { color: var(--sub); font-size: 14px; text-decoration: none; }
+  .card { background: var(--card); border-radius: 16px; padding: 20px; box-shadow: 0 6px 24px rgba(30,40,80,.07); }
+  input[type=password], input[type=search] {
+    width: 100%; padding: 12px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px; outline: none;
+  }
+  input:focus { border-color: var(--main); }
+  button {
+    border: 0; border-radius: 10px; padding: 11px 16px; font: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer; background: var(--main); color: #fff; white-space: nowrap;
+  }
+  button:hover { background: var(--main-d); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: #eef0fb; color: var(--main); }
+  button.ghost:hover { background: #e2e5f8; }
+  button.danger { background: var(--err); }
+  button.danger:hover { background: var(--err-d); }
+  button.sm { padding: 7px 11px; font-size: 13px; }
+  .login { max-width: 380px; margin: 60px auto 0; text-align: center; }
+  .login p { color: var(--sub); margin: 0 0 16px; font-size: 14px; }
+  .login button { width: 100%; margin-top: 10px; padding: 13px; }
+  .msg { color: var(--err); font-size: 14px; margin-top: 10px; min-height: 1em; }
+  .stats { display: flex; gap: 12px; margin-bottom: 14px; }
+  .stat { flex: 1; background: var(--card); border-radius: 14px; padding: 14px 16px; box-shadow: 0 4px 16px rgba(30,40,80,.05); }
+  .stat b { display: block; font-size: 24px; }
+  .stat span { color: var(--sub); font-size: 13px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; }
+  .bar input { flex: 1; }
+  .tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .tools label { font-size: 14px; color: var(--sub); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .item { display: flex; gap: 12px; align-items: flex-start; padding: 14px 4px; border-top: 1px solid var(--line); }
+  .item input[type=checkbox] { margin-top: 4px; width: 18px; height: 18px; flex-shrink: 0; cursor: pointer; }
+  .item .body { flex: 1; min-width: 0; }
+  .item .code { font-weight: 700; color: var(--main); text-decoration: none; word-break: break-all; }
+  .item .code:hover { text-decoration: underline; }
+  .item .pre { color: var(--text); font-size: 14px; margin: 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .info { color: var(--sub); font-size: 12px; }
+  .item .acts { display: flex; gap: 6px; flex-shrink: 0; }
+  .empty { text-align: center; color: var(--sub); padding: 36px 0; }
+  .more { display: block; margin: 14px auto 0; }
+  .toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #222a3a; color: #fff; padding: 10px 18px; border-radius: 30px; font-size: 14px;
+    opacity: 0; transition: .25s; pointer-events: none; z-index: 10;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (max-width: 560px) {
+    .item { flex-wrap: wrap; }
+    .item .acts { width: 100%; padding-left: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Text to <span>URL</span> 관리자</h1>
+    </div>
+    <div style="display:flex;gap:14px;align-items:center">
+      <a href="/">← 사이트로</a>
+      <a href="#" id="logoutBtn" style="display:none" onclick="logout();return false">로그아웃</a>
+    </div>
+  </div>
+
+  <!-- 로그인 -->
+  <div class="card login" id="loginCard">
+    <p>🔒 관리자 비밀번호를 입력하세요</p>
+    <input type="password" id="pw" placeholder="비밀번호" onkeydown="if(event.key==='Enter')login()">
+    <button onclick="login()">들어가기</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+
+  <!-- 관리 화면 -->
+  <div id="adminArea" style="display:none">
+    <div class="stats">
+      <div class="stat"><b id="statTotal">0</b><span>전체 링크</span></div>
+      <div class="stat"><b id="statViews">0</b><span>전체 조회수</span></div>
+    </div>
+
+    <div class="card">
+      <div class="bar">
+        <input type="search" id="q" placeholder="코드나 내용으로 검색" onkeydown="if(event.key==='Enter')search()">
+        <button onclick="search()">검색</button>
+      </div>
+      <div class="tools">
+        <label><input type="checkbox" id="checkAll" onchange="toggleAll(this.checked)"> 전체 선택</label>
+        <div style="display:flex;gap:8px">
+          <button class="ghost sm" onclick="reload()">🔄 새로고침</button>
+          <button class="danger sm" id="delSelBtn" onclick="deleteSelected()" disabled>🗑 선택 삭제 (0)</button>
+        </div>
+      </div>
+      <div id="list"></div>
+      <button class="ghost more" id="moreBtn" style="display:none" onclick="loadMore()">더 보기</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  // ▼ index.html과 같은 Worker 주소
+  const API = "https://text-to-url.gim135587.workers.dev";
+  const SITE = "https://text.ggm.kr/";
+
+  const $ = (id) => document.getElementById(id);
+  let password = "";
+  let page = 0;
+  let query = "";
+  let items = [];
+
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  function saveSession(v) { try { v ? sessionStorage.setItem("ttu_admin", v) : sessionStorage.removeItem("ttu_admin"); } catch {} }
+  function loadSession() { try { return sessionStorage.getItem("ttu_admin") || ""; } catch { return ""; } }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(API + path, {
+      ...opts,
+      headers: { "Content-Type": "application/json", "X-Admin-Password": password, ...(opts.headers || {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { logout(); throw new Error(data.error || "비밀번호가 틀렸어요."); }
+    if (!res.ok) throw new Error(data.error || "오류가 났어요");
+    return data;
+  }
+
+  async function login() {
+    password = $("pw").value;
+    $("loginMsg").textContent = "";
+    if (!password) { $("loginMsg").textContent = "비밀번호를 입력해 주세요."; return; }
+    try {
+      await fetchList(true);
+      saveSession(password);
+      $("loginCard").style.display = "none";
+      $("adminArea").style.display = "block";
+      $("logoutBtn").style.display = "inline";
+    } catch (e) {
+      $("loginMsg").textContent = "❌ " + e.message;
+    }
+  }
+
+  function logout() {
+    password = ""; saveSession("");
+    $("adminArea").style.display = "none";
+    $("loginCard").style.display = "block";
+    $("logoutBtn").style.display = "none";
+    $("pw").value = "";
+  }
+
+  async function fetchList(reset) {
+    if (reset) { page = 0; items = []; }
+    const data = await api(`/admin/list?page=${page}&q=${encodeURIComponent(query)}`);
+    items = items.concat(data.items);
+    $("statTotal").textContent = data.total.toLocaleString();
+    $("statViews").textContent = data.totalViews.toLocaleString();
+    $("moreBtn").style.display = data.hasMore ? "block" : "none";
+    render();
+  }
+
+  function search() { query = $("q").value.trim(); fetchList(true).catch((e) => toast("❌ " + e.message)); }
+  function reload() { fetchList(true).then(() => toast("새로고침했어요")).catch((e) => toast("❌ " + e.message)); }
+  function loadMore() { page++; fetchList(false).catch((e) => toast("❌ " + e.message)); }
+
+  function render() {
+    const list = $("list");
+    list.textContent = "";
+    $("checkAll").checked = false;
+    if (!items.length) {
+      const d = document.createElement("div");
+      d.className = "empty";
+      d.textContent = query ? "검색 결과가 없어요." : "아직 만들어진 링크가 없어요.";
+      list.appendChild(d);
+      updateSel();
+      return;
+    }
+    for (const it of items) {
+      const row = document.createElement("div");
+      row.className = "item";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = it.id; cb.className = "sel";
+      cb.onchange = updateSel;
+
+      const body = document.createElement("div");
+      body.className = "body";
+      const link = SITE + it.id;
+      const a = document.createElement("a");
+      a.className = "code"; a.href = SITE + encodeURIComponent(it.id); a.target = "_blank"; a.rel = "noopener";
+      a.textContent = "/" + it.id;
+      const pre = document.createElement("div");
+      pre.className = "pre";
+      pre.textContent = it.preview.replace(/\s+/g, " ");
+      const info = document.createElement("div");
+      info.className = "info";
+      info.textContent = `📅 ${new Date(it.created_at).toLocaleString("ko-KR")} · 👁 ${it.views.toLocaleString()}회 · ${it.length.toLocaleString()}자`;
+      body.append(a, pre, info);
+
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "ghost sm"; copyBtn.textContent = "링크 복사";
+      copyBtn.onclick = () => copy(link);
+      const delBtn = document.createElement("button");
+      delBtn.className = "danger sm"; delBtn.textContent = "삭제";
+      delBtn.onclick = () => removeLinks([it.id]);
+      acts.append(copyBtn, delBtn);
+
+      row.append(cb, body, acts);
+      list.appendChild(row);
+    }
+    updateSel();
+  }
+
+  function selectedIds() { return [...document.querySelectorAll(".sel:checked")].map((c) => c.value); }
+
+  function updateSel() {
+    const n = selectedIds().length;
+    $("delSelBtn").disabled = n === 0;
+    $("delSelBtn").textContent = `🗑 선택 삭제 (${n})`;
+  }
+
+  function toggleAll(on) {
+    document.querySelectorAll(".sel").forEach((c) => (c.checked = on));
+    updateSel();
+  }
+
+  function deleteSelected() { const ids = selectedIds(); if (ids.length) removeLinks(ids); }
+
+  async function removeLinks(ids) {
+    const label = ids.length === 1 ? `"/${ids[0]}" 링크를` : `${ids.length}개 링크를`;
+    if (!confirm(`${label} 삭제할까요?\n삭제하면 되돌릴 수 없어요.`)) return;
+    try {
+      const data = await api("/admin/delete", { method: "POST", body: JSON.stringify({ ids }) });
+      toast(`${data.deleted}개 삭제했어요`);
+      await fetchList(true);
+    } catch (e) {
+      toast("❌ " + e.message);
+    }
+  }
+
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    toast("링크를 복사했어요");
+  }
+
+  // 같은 탭에서 이미 로그인했으면 자동으로 들어가기
+  const saved = loadSession();
+  if (saved) { $("pw").value = saved; login(); }
+</script>
+</body>
+</html>
