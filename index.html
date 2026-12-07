@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text to URL</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/favicon-512.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="description" content="텍스트를 붙여넣으면 공유 링크와 QR코드를 만들어 드려요.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #fff; --text: #1d2433; --sub: #6b7385;
+    --main: #4f5bd5; --main-d: #3c47b8; --line: #e3e7f0; --ok: #12a26a; --err: #d64545;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    padding: 32px 16px;
+  }
+  header { text-align: center; margin-bottom: 24px; cursor: pointer; }
+  header h1 { margin: 0; font-size: 32px; letter-spacing: -0.5px; }
+  header h1 span { color: var(--main); }
+  header p { margin: 6px 0 0; color: var(--sub); font-size: 15px; }
+  .card {
+    width: 100%; max-width: 640px; background: var(--card); border-radius: 18px;
+    padding: 24px; box-shadow: 0 6px 24px rgba(30, 40, 80, .07);
+  }
+  textarea {
+    width: 100%; min-height: 240px; resize: vertical; padding: 14px;
+    border: 1.5px solid var(--line); border-radius: 12px; font: inherit; font-size: 15px;
+    line-height: 1.6; outline: none; transition: border .15s;
+  }
+  textarea:focus { border-color: var(--main); }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 10px; flex-wrap: wrap; }
+  .count { color: var(--sub); font-size: 13px; }
+  button {
+    border: 0; border-radius: 10px; padding: 12px 20px; font: inherit; font-size: 15px;
+    font-weight: 600; cursor: pointer; background: var(--main); color: #fff; transition: background .15s, opacity .15s;
+  }
+  button:hover { background: var(--main-d); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: #eef0fb; color: var(--main); }
+  button.ghost:hover { background: #e2e5f8; }
+  .big { width: 100%; margin-top: 14px; padding: 15px; font-size: 16px; }
+  .code-label { display: block; margin-top: 18px; font-size: 14px; font-weight: 600; }
+  .code-label span { font-weight: 400; color: var(--sub); font-size: 13px; }
+  .code-box {
+    display: flex; align-items: center; margin-top: 8px; border: 1.5px solid var(--line);
+    border-radius: 10px; overflow: hidden; transition: border .15s;
+  }
+  .code-box:focus-within { border-color: var(--main); }
+  .code-prefix { padding: 12px 0 12px 12px; color: var(--sub); font-size: 15px; white-space: nowrap; background: #fafbfe; }
+  .code-box input { flex: 1; min-width: 0; border: 0; outline: none; padding: 12px 12px 12px 2px; font: inherit; font-size: 15px; background: #fafbfe; }
+  .msg { margin-top: 12px; font-size: 14px; color: var(--err); min-height: 1em; }
+  .result { display: none; text-align: center; }
+  .result h2 { margin: 0 0 14px; font-size: 20px; color: var(--ok); }
+  .link-box { display: flex; gap: 8px; }
+  .link-box input {
+    flex: 1; min-width: 0; padding: 12px; border: 1.5px solid var(--line); border-radius: 10px;
+    font: inherit; font-size: 15px; background: #fafbfe;
+  }
+  #qr { display: inline-block; margin: 20px 0 8px; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+  #qr img, #qr canvas { display: block; }
+  .btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .view { display: none; }
+  .meta { color: var(--sub); font-size: 13px; margin-bottom: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+  .content {
+    white-space: pre-wrap; word-break: break-word; line-height: 1.7; font-size: 16px;
+    background: #fafbfe; border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+    max-height: 65vh; overflow: auto;
+  }
+  .content a { color: var(--main); }
+  .loading { text-align: center; color: var(--sub); padding: 30px 0; }
+  .toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #222a3a; color: #fff; padding: 10px 18px; border-radius: 30px; font-size: 14px;
+    opacity: 0; transition: .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* ───── 보기 화면 (공유된 텍스트) ───── */
+  body.viewing { background: #1e1e1c; justify-content: center; }
+  body.viewing header, body.viewing footer { display: none; }
+  body.viewing .view {
+    background: #2b2b28; color: #f2f2ee; border: 2px solid #3d3d39; border-radius: 28px;
+    padding: 0; overflow: hidden; box-shadow: 6px 6px 0 #111;
+  }
+  body.viewing .loading, body.viewing #viewMsg { padding: 40px 20px; color: #a9a9a2; }
+  .v-head { display: flex; align-items: center; gap: 16px; padding: 24px 24px 20px; border-bottom: 1px solid #45453f; }
+  .v-icon {
+    width: 64px; height: 64px; flex-shrink: 0; border-radius: 18px; background: #3a3a44;
+    display: flex; align-items: center; justify-content: center; font-size: 34px;
+  }
+  .v-title { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+  .v-meta { color: #a9a9a2; font-size: 15px; margin-top: 4px; }
+  .v-content {
+    white-space: pre-wrap; word-break: break-all; font-size: 19px; line-height: 1.6;
+    padding: 24px; min-height: 180px; max-height: 60vh; overflow: auto; border-bottom: 1px solid #45453f;
+  }
+  .v-content a { color: #ff8a5c; }
+  .v-foot { padding: 20px 24px 24px; }
+  .v-copy {
+    width: 100%; padding: 16px; font-size: 17px; font-weight: 800; color: #1a1a1a;
+    background: #ff7a50; border: 2px solid #111; border-radius: 16px; box-shadow: 4px 4px 0 #111;
+    transition: transform .08s, box-shadow .08s;
+  }
+  .v-copy:hover { background: #ff6c3d; }
+  .v-copy:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #111; }
+
+  footer { margin-top: 24px; color: var(--sub); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header onclick="goHome()">
+  <h1>Text to <span>URL</span></h1>
+  <p>텍스트를 붙여넣으면 공유 링크와 QR코드를 만들어 드려요</p>
+</header>
+
+<!-- 1. 작성 화면 -->
+<div class="card" id="writeCard">
+  <textarea id="input" placeholder="여기에 공유할 텍스트를 입력하거나 붙여넣으세요..."></textarea>
+  <div class="row">
+    <span class="count" id="count">0 / 100,000자</span>
+    <button class="ghost" onclick="pasteText()">📋 붙여넣기</button>
+  </div>
+  <label class="code-label" for="codeInput">원하는 코드 <span>(선택 · 비워 두면 자동으로 만들어져요)</span></label>
+  <div class="code-box">
+    <span class="code-prefix">text.ggm.kr/</span>
+    <input id="codeInput" maxlength="30" placeholder="예: 공지, my-note" autocomplete="off" autocapitalize="off" spellcheck="false">
+  </div>
+  <button class="big" id="createBtn" onclick="createLink()">🔗 링크 만들기</button>
+  <div class="msg" id="writeMsg"></div>
+</div>
+
+<!-- 2. 결과 화면 -->
+<div class="card result" id="resultCard">
+  <h2>✅ 링크가 만들어졌어요!</h2>
+  <div class="link-box">
+    <input id="linkInput" readonly onclick="this.select()">
+    <button onclick="copy(document.getElementById('linkInput').value, '링크를 복사했어요')">복사</button>
+  </div>
+  <div id="qr"></div>
+  <div class="btns">
+    <button class="ghost" onclick="downloadQR()">⬇️ QR 저장</button>
+    <button class="ghost" onclick="shareLink()">📤 공유하기</button>
+    <button class="ghost" onclick="openLink()">👀 열어보기</button>
+    <button onclick="goHome()">✏️ 새로 만들기</button>
+  </div>
+</div>
+
+<!-- 3. 보기 화면 -->
+<div class="card view" id="viewCard">
+  <div class="loading" id="viewLoading">불러오는 중...</div>
+  <div id="viewBody" style="display:none">
+    <div class="v-head">
+      <div class="v-icon">📋</div>
+      <div>
+        <div class="v-title">공유된 텍스트</div>
+        <div class="v-meta" id="viewMeta"></div>
+      </div>
+    </div>
+    <div class="v-content" id="viewText"></div>
+    <div class="v-foot">
+      <button class="v-copy" onclick="copy(currentText, '텍스트를 복사했어요')">📋 복사하기</button>
+    </div>
+  </div>
+  <div class="msg" id="viewMsg" style="text-align:center"></div>
+</div>
+
+<footer>Text to URL</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+  // ▼ Cloudflare Worker 주소 (만든 Worker 주소로 바꿔 주세요)
+  const API = "https://text-to-url.gim135587.workers.dev";
+  const SITE = "https://text.ggm.kr/";
+  const MAX = 100000;
+
+  const $ = (id) => document.getElementById(id);
+  const input = $("input");
+  let currentText = "";
+  let currentLink = "";
+
+
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  async function copy(text, msg) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    toast(msg || "복사했어요");
+  }
+
+  async function pasteText() {
+    try {
+      const t = await navigator.clipboard.readText();
+      input.value += t; updateCount(); input.focus();
+    } catch { toast("붙여넣기 권한이 없어요. 직접 붙여넣어 주세요"); }
+  }
+
+  function updateCount() {
+    const n = input.value.length;
+    $("count").textContent = `${n.toLocaleString()} / ${MAX.toLocaleString()}자`;
+    $("count").style.color = n > MAX ? "var(--err)" : "";
+  }
+  input.addEventListener("input", updateCount);
+
+  async function createLink() {
+    const text = input.value;
+    $("writeMsg").textContent = "";
+    if (!text.trim()) { $("writeMsg").textContent = "텍스트를 입력해 주세요."; return; }
+    if (text.length > MAX) { $("writeMsg").textContent = `최대 ${MAX.toLocaleString()}자까지 가능해요.`; return; }
+    const code = $("codeInput").value.trim();
+    if (code && !/^[A-Za-z0-9가-힣_-]{2,30}$/.test(code)) {
+      $("writeMsg").textContent = "코드는 2~30자의 한글·영문·숫자·-·_ 만 쓸 수 있어요.";
+      return;
+    }
+
+    const btn = $("createBtn");
+    btn.disabled = true; btn.textContent = "만드는 중...";
+    try {
+      const res = await fetch(API + "/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, code }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "오류가 났어요");
+      showResult(SITE + data.id);
+    } catch (e) {
+      $("writeMsg").textContent = "❌ " + e.message;
+    } finally {
+      btn.disabled = false; btn.textContent = "🔗 링크 만들기";
+    }
+  }
+
+  function showResult(link) {
+    currentLink = link;
+    $("writeCard").style.display = "none";
+    $("resultCard").style.display = "block";
+    $("linkInput").value = link;
+    $("qr").innerHTML = "";
+    // QR에는 한글을 %인코딩한 주소를 넣어야 모든 폰에서 잘 읽혀요
+    const qrLink = SITE + encodeURIComponent(link.slice(SITE.length));
+    new QRCode($("qr"), { text: qrLink, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+  }
+
+  function downloadQR() {
+    const canvas = $("qr").querySelector("canvas");
+    const img = $("qr").querySelector("img");
+    const src = canvas ? canvas.toDataURL("image/png") : img?.src;
+    if (!src) return;
+    const a = document.createElement("a");
+    a.href = src; a.download = "text-to-url-qr.png"; a.click();
+  }
+
+  async function shareLink() {
+    if (navigator.share) {
+      try { await navigator.share({ title: "Text to URL", url: currentLink }); } catch {}
+    } else copy(currentLink, "링크를 복사했어요");
+  }
+
+  function openLink() { window.open(currentLink, "_blank"); }
+
+  function goHome() {
+    history.pushState({}, "", "/");
+    document.body.classList.remove("viewing");
+    document.title = "Text to URL";
+    $("viewCard").style.display = "none";
+    $("resultCard").style.display = "none";
+    $("writeCard").style.display = "block";
+    input.value = ""; $("codeInput").value = ""; updateCount();
+    $("writeMsg").textContent = "";
+  }
+
+  // 텍스트 안의 주소를 링크로 바꾸기 (안전하게 처리)
+  function renderText(el, text) {
+    el.textContent = "";
+    const re = /(https?:\/\/[^\s<>"']+)/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const a = document.createElement("a");
+      a.href = m[0]; a.textContent = m[0]; a.target = "_blank"; a.rel = "noopener noreferrer";
+      el.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    el.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  async function loadView(id) {
+    document.body.classList.add("viewing");
+    $("writeCard").style.display = "none";
+    $("viewCard").style.display = "block";
+    try {
+      const res = await fetch(API + "/get?id=" + encodeURIComponent(id));
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "불러오지 못했어요");
+      currentText = data.text;
+      renderText($("viewText"), data.text);
+      const chars = [...data.text].length;
+      const lines = data.text.split("\n").length;
+      $("viewMeta").textContent = `${chars.toLocaleString()}자 · ${lines.toLocaleString()}줄`;
+      document.title = "공유된 텍스트";
+      $("viewLoading").style.display = "none";
+      $("viewBody").style.display = "block";
+    } catch (e) {
+      $("viewLoading").style.display = "none";
+      $("viewMsg").innerHTML = "";
+      $("viewMsg").textContent = "❌ " + e.message;
+    }
+  }
+
+  // 시작
+  // text.ggm.kr/abc123 → 404.html이 /?id=abc123 으로 보내 줌
+  const id = new URLSearchParams(location.search).get("id");
+  if (id) {
+    history.replaceState({}, "", "/" + id);
+    loadView(id);
+  }
+  window.addEventListener("popstate", () => location.reload());
+</script>
+</body>
+</html>
