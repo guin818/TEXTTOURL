@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Text to URL</title>
+<script>
+  // text.ggm.kr/abc123 처럼 들어오면 /?id=abc123 으로 보내기
+  var id = location.pathname.replace(/^\/+|\/+$/g, "");
+  try { id = decodeURIComponent(id); } catch (e) {}
+  location.replace(/^[A-Za-z0-9가-힣_-]{1,30}$/.test(id) ? "/?id=" + encodeURIComponent(id) : "/");
+</script>
+</head>
+<body></body>
+</html>
